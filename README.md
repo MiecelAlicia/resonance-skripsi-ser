@@ -27,29 +27,37 @@ pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
-In Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. From the project root in another terminal, copy `.env.example` to `.env.local`, set `VITE_API_URL=http://127.0.0.1:8000`, then restart `npm run dev`. Upload or record a real clip to call the server. The result is still explicitly simulated until the adapter is implemented. Interactive API docs: http://127.0.0.1:8000/docs.
+In Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. From the project root in another terminal, copy `.env.example` to `.env.local`, set `VITE_API_URL=http://127.0.0.1:8000`, then restart `npm run dev`. Upload or record a real clip to call the server. Mock mode labels its results as simulated. Interactive API docs: http://127.0.0.1:8000/docs.
 
 ## 3. Audio behavior
 
 - Upload: readable RIFF/WAVE files with a .wav suffix.
 - Record: browser MediaRecorder captures a supported codec; Web Audio decodes it and the frontend encodes 16-bit PCM WAV for preview and upload. WAV uploads are also re-encoded to guarantee the same container and sample format. If conversion fails, the user receives a clear error rather than a falsely renamed file.
 - Browser decoding may resample to the AudioContext sample rate; the encoder retains the decoded channel count and rate. The backend model must still apply the **same sample rate, channels, feature extraction, padding/trimming and normalization used in research evaluation**.
-- A configurable 25 MiB operational limit (not a model specification) applies before and after conversion, and on the backend. Set VITE_MAX_AUDIO_BYTES and MAX_AUDIO_BYTES together if needed. Actual minimum and maximum durations are deliberately unset until the researcher supplies them; backend MIN_AUDIO_SECONDS and MAX_AUDIO_SECONDS enable them.
+- A configurable 25 MiB upload limit applies before and after conversion and on the backend. Set `VITE_MAX_AUDIO_BYTES` and `MAX_AUDIO_BYTES` together if needed. Live mode defaults to 0.1–15 seconds to bound encoder work. Adjust `MIN_AUDIO_SECONDS` and `MAX_AUDIO_SECONDS` for the host after measuring inference cost.
 - Microphone recording requires localhost or HTTPS and browser permission. In-app and unsupported browsers may require WAV upload instead.
 - No recordings are retained by the included backend after a request; avoid adding storage or raw audio logging without revisiting user-facing privacy wording.
 
-## 4. Model integration (researcher handoff)
+## 4. Run with the thesis model
 
-Edit **backend/model_adapter.py** only for model-specific implementation:
+Download `xls_r_300m_bilstm_attn__id_best.pt` from the team's model folder and store it outside the repository. From the project root, with the backend virtual environment activated:
 
-1. Add the research framework and inference dependencies to backend/requirements.txt.
-2. Put the approved checkpoint in a local directory outside public frontend assets (or configure its location in the adapter). Do not include large or private data in the frontend repository.
-3. Implement ResearchModel.__init__ to load the frozen checkpoint once.
-4. Implement ResearchModel.predict(wav_path) using the exact research preprocessing and inference. Return Prediction(scores=..., model_version="...", simulated=False). Scores must be finite probabilities for all four classes summing to one; map the checkpoint's index order explicitly.
-5. Set MODEL_MODE=live in the backend environment and restart. Unimplemented live mode fails at startup, not silently as a fake prediction.
-6. Test reference audio against the research evaluation results before the thesis demonstration.
+```sh
+cd backend
+python -m pip install -r requirements-live.txt
+MODEL_MODE=live MODEL_CHECKPOINT=/absolute/path/xls_r_300m_bilstm_attn__id_best.pt \
+  python -m uvicorn main:app --port 8000
+```
 
-No model file alone can guarantee compatibility without its architecture, preprocessing, label mapping and inference code. Keep those with the checkpoint.
+In PowerShell, set `$env:MODEL_MODE` and `$env:MODEL_CHECKPOINT` before running Uvicorn. In live mode, startup loads the checkpoint and the pinned XLS-R 300M backbone once and caches the backbone on disk. The initial load needs network access to Hugging Face when the weights are absent from the cache. Set `HF_HOME` to a persistent location on the host to reuse the download.
+
+`GET /health` should report `"mode": "live"`. Test a reference clip before connecting Vercel:
+
+```sh
+curl --fail-with-body -F "file=@reference.wav" http://127.0.0.1:8000/predict
+```
+
+Compare the label and all four scores with the same recording in `Final_Modelling.ipynb`. The live response identifies the ID-only baseline and returns `"simulated": false`.
 
 ## 5. API contract
 
