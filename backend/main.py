@@ -14,11 +14,11 @@ from starlette.concurrency import run_in_threadpool
 from model_adapter import EMOTIONS, MockModel, ResearchModel
 
 MAX_AUDIO_BYTES = int(os.getenv("MAX_AUDIO_BYTES", str(25 * 1024 * 1024)))
-MIN_DURATION = float(os.getenv("MIN_AUDIO_SECONDS", "0"))
-MAX_DURATION = float(os.getenv("MAX_AUDIO_SECONDS", "0"))
 MODE = os.getenv("MODEL_MODE", "mock").lower()
 if MODE not in ("mock", "live"):
     raise RuntimeError("MODEL_MODE must be mock or live")
+MIN_DURATION = float(os.getenv("MIN_AUDIO_SECONDS", "0.1" if MODE == "live" else "0"))
+MAX_DURATION = float(os.getenv("MAX_AUDIO_SECONDS", "15" if MODE == "live" else "0"))
 lock = Lock()
 
 

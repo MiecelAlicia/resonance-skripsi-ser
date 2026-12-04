@@ -1,4 +1,5 @@
-"""Only this file needs adapting to the research model."""
+"""Prediction contract and model selection for the Resonance API."""
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -20,11 +21,17 @@ class MockModel:
 
 class ResearchModel:
     def __init__(self) -> None:
-        # Load the exact frozen checkpoint once here. Keep the research framework
-        # optional until the model is delivered.
-        raise NotImplementedError("Load the research checkpoint in backend/model_adapter.py before enabling live mode.")
+        checkpoint = os.getenv("MODEL_CHECKPOINT")
+        if not checkpoint:
+            raise RuntimeError("Set MODEL_CHECKPOINT to the XLS-R ID-only baseline .pt file.")
+        path = Path(checkpoint).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"XLS-R checkpoint does not exist: {path}")
+
+        from xlsr import XLSRPredictor
+
+        self.predictor = XLSRPredictor(path)
 
     def predict(self, wav_path: Path) -> Prediction:
-        # Apply the exact evaluation preprocessing, run inference, map the
-        # checkpoint's class indices to EMOTIONS, and return probabilities.
-        raise NotImplementedError("Connect the research preprocessing and inference here.")
+        scores = dict(zip(EMOTIONS, self.predictor.probabilities(wav_path), strict=True))
+        return Prediction(scores, "xls-r-300m-bilstm-attention-id-baseline")
